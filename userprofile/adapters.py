@@ -1,5 +1,9 @@
+import logging
+
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
+
+logger = logging.getLogger(__name__)
 
 
 class AccountAdapter(DefaultAccountAdapter):
@@ -14,3 +18,8 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):
 
     def is_open_for_signup(self, request, sociallogin):
         return True
+
+    def on_authentication_error(self, request, provider, error=None, exception=None, extra_context=None):
+        # allauth shows "Third-Party Login Failure" and logs nothing; record why so it can be fixed.
+        logger.error("Social login failed (provider=%s, error=%s)", provider.id, error, exc_info=exception)
+        super().on_authentication_error(request, provider, error, exception, extra_context)
