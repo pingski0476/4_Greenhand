@@ -8,17 +8,18 @@ from tutor.services import ask_tutor
 
 
 class Command(BaseCommand):
-    help = "Download (first run only) and load the tutor's embedding model and LLM, then answer one test question."
+    help = "Check that the LLM service answers: embed the knowledge base, then answer one test question."
 
     def handle(self, *args, **options):
-        self.stdout.write(f"Embedding model: {settings.EMBEDDING_MODEL_ID}\nLLM: {settings.LOCAL_MODEL_ID}")
+        self.stdout.write(f"Service: {settings.LLM_BASE_URL}\nEmbedding model: {settings.EMBEDDING_MODEL_ID}\n"
+                          f"LLM: {settings.LLM_MODEL_ID}")
         start = time.time()
         try:
             knowledge.search("warm up")
-            llm.get_model()
+            llm.generate([{"role": "user", "content": "Reply with OK."}])
         except Exception as exc:
-            raise CommandError(f"Could not load the models: {exc}")
-        self.stdout.write(self.style.SUCCESS(f"Models loaded in {time.time() - start:.1f}s"))
+            raise CommandError(f"Could not reach the models: {exc}")
+        self.stdout.write(self.style.SUCCESS(f"Service reachable in {time.time() - start:.1f}s"))
         start = time.time()
         result = ask_tutor("How often should I water basil in a pot?")
         self.stdout.write(f"Test answer ({time.time() - start:.1f}s): {result.get('answer') or result.get('message')}")

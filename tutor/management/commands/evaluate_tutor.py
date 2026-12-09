@@ -82,7 +82,7 @@ class Command(BaseCommand):
     def _save(self, rows, label):
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         (OUT_DIR / f"results_{label}.json").write_text(
-            json.dumps({"model": settings.LOCAL_MODEL_ID, "embedding_model": settings.EMBEDDING_MODEL_ID, "rows": rows},
+            json.dumps({"model": settings.LLM_MODEL_ID, "embedding_model": settings.EMBEDDING_MODEL_ID, "rows": rows},
                        indent=2, ensure_ascii=False), encoding="utf-8")
         (OUT_DIR / f"results_{label}.md").write_text(self._markdown(rows), encoding="utf-8")
         passed = sum(not r["failures"] for r in rows)
@@ -93,7 +93,7 @@ class Command(BaseCommand):
 
     def _markdown(self, rows):
         lines = [
-            f"# Tutor evaluation · model `{settings.LOCAL_MODEL_ID}` · embeddings `{settings.EMBEDDING_MODEL_ID}`", "",
+            f"# Tutor evaluation · model `{settings.LLM_MODEL_ID}` · embeddings `{settings.EMBEDDING_MODEL_ID}`", "",
             "| Id | Kind | Test input | Expected behavior | Actual output | Notes used (cited ✓) | Checks | Latency |",
             "|---|---|---|---|---|---|---|---|",
         ]

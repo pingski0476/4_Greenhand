@@ -64,21 +64,23 @@ There is also a JSON endpoint, `POST /tutor/api/ask/`, with body `{"question": "
 
 Questions to try: *"Why are the lower leaves on my basil turning yellow?"*, *"How do I protect my tomato plant from the frost this week?"*, or, scoped to Butterhead Lettuce, *"Should I water today?"*.
 
-## AI models: download notes
+## AI tutor service (separate from the web app)
 
-| Model | Role | Size | Source |
-|---|---|---|---|
-| `Qwen/Qwen2.5-3B-Instruct` | writes the answer | ~6 GB | Hugging Face, public (Apache-2.0); no token needed |
-| `sentence-transformers/all-MiniLM-L6-v2` | embeds questions and guides for retrieval | ~90 MB | Hugging Face, public (Apache-2.0) |
+The web app loads no model. The LLM and the embedding model run in their own service that speaks the OpenAI-compatible API, so the app container stays small and the model can sit on a GPU or large-RAM machine. Set these in `.env` (or the host's app settings):
 
-* **No weights are in this repo.** `.gitignore` excludes `*.bin`, `*.safetensors`, `*.pt` and the cache folders. On first use, Hugging Face downloads the models to `~/.cache/huggingface/`.
-* The first tutor question after starting the server loads the models, which takes about 10–30 s once downloaded. To download and load them ahead of a demo, run:
-  ```bash
-  python manage.py warmup_model
-  ```
-* Once downloaded, the app works offline. Set `HF_HUB_OFFLINE=1` to skip the Hub version check.
-* To use another model, set `LOCAL_MODEL_ID` or `EMBEDDING_MODEL_ID` in `.env`. For example, `Qwen/Qwen2.5-1.5B-Instruct` is faster but less reliable; see README_AI.md.
-* No paid API is used anywhere in the AI feature.
+| Setting | Meaning |
+|---|---|
+| `LLM_BASE_URL` | Service URL **including `/v1`**, e.g. `http://10.0.1.4:8001/v1` |
+| `LLM_API_KEY` | Bearer key the service requires (empty for none) |
+| `LLM_MODEL_ID` | Chat model name on the service, e.g. `Qwen/Qwen2.5-3B-Instruct` |
+| `EMBEDDING_MODEL_ID` | Embedding model name on the service (default `all-MiniLM-L6-v2`; keep it, because `MIN_SCORE` in `tutor/knowledge.py` was tuned on it) |
+
+* **Local dev:** `ollama pull qwen2.5:3b-instruct`, `ollama pull all-minilm`, then keep the defaults in `.env.example`.
+* **Production (e.g. Azure VM):** run `vllm/vllm-openai --model Qwen/Qwen2.5-3B-Instruct --api-key $KEY --enable-prefix-caching` (chat) and an embedding server such as vLLM `--task embed` or Hugging Face TEI for `all-MiniLM-L6-v2`. If both share one `LLM_BASE_URL`, put them behind one reverse proxy. Do not expose the service publicly: use a VNet or firewall so only the web app can reach it.
+* Check the connection with `python manage.py warmup_model`.
+* If the service is down, the tutor shows "unavailable" and answers without notes when only embeddings fail; nothing crashes.
+* Photo diagnosis still uses the Claude API (`ANTHROPIC_API_KEY`).
+* `evaluate_retrieval` compares retrievers locally and needs `pip install -r requirements-eval.txt`.
 
 ## Tests and evaluation
 

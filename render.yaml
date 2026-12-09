@@ -1,5 +1,5 @@
 # Render blueprint (PRD 6.1). Set the secret values in the Render dashboard.
-# The local tutor model needs about 6 GB of RAM, so choose an instance size to match.
+# The tutor LLM runs in a separate service: set LLM_BASE_URL (with /v1), LLM_API_KEY and LLM_MODEL_ID.
 services:
   - type: web
     name: greenhand
@@ -19,4 +19,10 @@ services:
       - key: CSRF_TRUSTED_ORIGINS
         sync: false
       - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL_ID
         sync: false

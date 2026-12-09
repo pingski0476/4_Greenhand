@@ -8,6 +8,7 @@ from io import BytesIO, StringIO
 from unittest import mock
 
 import numpy as np
+import requests
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.management import call_command
@@ -53,7 +54,7 @@ def fake_index():
     chunks = knowledge.load_chunks()
     texts = [f"{c.title}. {c.text}" for c in chunks]
     model = FakeEmbedder(texts)
-    return {"model": model, "chunks": chunks, "vectors": model.encode(texts)}
+    return {"encode": model.encode, "chunks": chunks, "vectors": model.encode(texts)}
 
 
 class CleanAndCheckInputTests(SimpleTestCase):
@@ -574,3 +575,43 @@ class VisionClientTests(SimpleTestCase):
         for response in (self._response("refusal"), self._response("max_tokens"), self._response(text="nope")):
             with self.assertRaises(vision.VisionUnavailable):
                 self._call(response)
+
+
+class RemoteServiceTests(SimpleTestCase):
+    """tutor.llm and knowledge._encode talk to the separate LLM service over HTTP."""
+
+    @staticmethod
+    def reply(payload, status=200):
+        response = mock.Mock(status_code=status)
+        response.json.return_value = payload
+        response.raise_for_status.side_effect = None if status < 400 else requests.HTTPError("boom")
+        return response
+
+    def test_generate_posts_to_the_service_and_records_usage(self):
+        body = {"choices": [{"message": {"content": " hi "}}], "usage": {"prompt_tokens": 7, "completion_tokens": 2}}
+        with self.settings(LLM_BASE_URL="http://llm/v1", LLM_API_KEY="k", LLM_MODEL_ID="m"), \
+                mock.patch.object(llm.requests, "post", return_value=self.reply(body)) as post:
+            self.assertEqual(llm.generate([{"role": "user", "content": "x"}]), "hi")
+        self.assertEqual(post.call_args.args[0], "http://llm/v1/chat/completions")
+        self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bearer k"})
+        self.assertEqual(post.call_args.kwargs["json"]["model"], "m")
+        self.assertEqual(llm.usage(), (7, 2))
+
+    def test_generate_raises_unavailable_on_failure(self):
+        for failing in (dict(side_effect=requests.ConnectionError("down")),
+                        dict(return_value=self.reply({}, status=503)),
+                        dict(return_value=self.reply({"unexpected": 1}))):
+            with mock.patch.object(llm.requests, "post", **failing), self.assertRaises(llm.LLMUnavailable):
+                llm.generate([])
+        self.assertEqual(llm.usage(), (None, None))
+
+    def test_encode_orders_and_normalizes_vectors(self):
+        body = {"data": [{"index": 1, "embedding": [0, 2]}, {"index": 0, "embedding": [3, 4]}]}
+        with mock.patch.object(knowledge.requests, "post", return_value=self.reply(body)):
+            vectors = knowledge._encode(["a", "b"])
+        np.testing.assert_allclose(vectors, [[0.6, 0.8], [0, 1]])
+
+    def test_encode_raises_unavailable_on_failure(self):
+        with mock.patch.object(knowledge.requests, "post", side_effect=requests.Timeout("slow")), \
+                self.assertRaises(llm.LLMUnavailable):
+            knowledge._encode(["a"])

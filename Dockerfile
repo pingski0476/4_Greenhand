@@ -13,5 +13,5 @@ ENV DJANGO_SETTINGS_MODULE=greenhand.settings.production
 RUN SECRET_KEY=build ALLOWED_HOSTS=build DATABASE_URL=postgis://build:build@localhost/build python manage.py collectstatic --noinput
 
 EXPOSE 8000
-# One worker: each worker would load its own copy of the ~6 GB local model. Threads serve concurrent requests.
-CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn greenhand.wsgi --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 4 --timeout 120"]
+# The LLM runs in a separate service (LLM_BASE_URL), so workers are light; --timeout covers its slow answers.
+CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn greenhand.wsgi --bind 0.0.0.0:${PORT:-8000} --workers 2 --threads 4 --timeout 120"]

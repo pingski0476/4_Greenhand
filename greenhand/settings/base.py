@@ -164,12 +164,15 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default=f"Greenhand <{EMAIL_HOST_
 # Absolute links inside emails.
 SITE_URL = env("SITE_URL", default="http://localhost:8000")
 
-# AI Gardening Tutor (tutor app). Public Hugging Face models, downloaded to ~/.cache/huggingface on first use.
-LOCAL_MODEL_ID = env("LOCAL_MODEL_ID", default="Qwen/Qwen2.5-3B-Instruct")
+# AI Gardening Tutor (tutor app). The LLM and the embedding model run in a SEPARATE service that speaks the
+# OpenAI-compatible API (vLLM, Ollama, llama.cpp server, ...). LLM_BASE_URL includes the /v1 prefix.
+LLM_BASE_URL = env("LLM_BASE_URL", default="http://localhost:11434/v1").rstrip("/")   # default: local Ollama
+LLM_API_KEY = env("LLM_API_KEY", default="")
+LLM_MODEL_ID = env("LLM_MODEL_ID", default="Qwen/Qwen2.5-3B-Instruct")
 EMBEDDING_MODEL_ID = env("EMBEDDING_MODEL_ID", default="sentence-transformers/all-MiniLM-L6-v2")
 TUTOR_TIMEOUT_SECONDS = env.int("TUTOR_TIMEOUT_SECONDS", default=60)
 
-# Photo diagnosis uses the Claude API (needs ANTHROPIC_API_KEY); text chat stays on the local model above.
+# Photo diagnosis uses the Claude API (needs ANTHROPIC_API_KEY); text chat stays on the LLM service above.
 DIAGNOSIS_MODEL = env("DIAGNOSIS_MODEL", default="claude-opus-5-5")
 DIAGNOSIS_TIMEOUT_SECONDS = env.int("DIAGNOSIS_TIMEOUT_SECONDS", default=30)
 

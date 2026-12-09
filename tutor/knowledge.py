@@ -6,9 +6,10 @@ built from the catalog. With the 50-plant catalog that is about 150 chunks of 60
 enough to embed in memory at first use, so no vector database is needed yet (pgvector later). The
 catalog is read from the database, so restart the server after `seed_plants` to re-index it.
 
-Embeddings come from a local sentence-transformers model (settings.EMBEDDING_MODEL_ID,
-default all-MiniLM-L6-v2, ~90 MB, downloaded automatically on first use). It is loaded lazily, so
-Django start-up, migrations and tests never need it.
+Embeddings come from the same separate model service as the LLM (OpenAI-compatible
+POST {LLM_BASE_URL}/embeddings, model settings.EMBEDDING_MODEL_ID, default all-MiniLM-L6-v2). The index is built
+lazily on first search, so Django start-up, migrations and tests never call the service. Host the SAME embedding
+model that MIN_SCORE was tuned on, or re-run `evaluate_retrieval` and adjust MIN_SCORE.
 
 Public API:
     search(query, k=TOP_K, min_score=MIN_SCORE) -> list[Hit]     best first; [] if nothing is close
@@ -21,10 +22,13 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
+import requests
 from django.conf import settings
 
 from greenhand import mock_data as data
 from plants import selectors as plant_selectors
+from tutor import llm
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +37,7 @@ TOP_K = 4
 MIN_SCORE = 0.35     # cosine similarity; below this a chunk is treated as "not relevant" (see evaluate_retrieval)
 
 _lock = threading.Lock()
-_index = {}          # filled by _get_index(): chunks, vectors, model
+_index = {}          # filled by _get_index(): chunks, vectors, encode
 
 
 @dataclass(frozen=True)
@@ -111,32 +115,32 @@ def load_chunks():
     return chunks + [c for plant in catalog for c in _plant_chunks(plant)] + [_planting_calendar_chunk(catalog)]
 
 
-def _load_model():
-    from sentence_transformers import SentenceTransformer
-
-    logger.info("Loading embedding model %s (first use downloads it)...", settings.EMBEDDING_MODEL_ID)
-    return SentenceTransformer(settings.EMBEDDING_MODEL_ID, device="cpu")
-
-
-def _encode(model, texts):
-    return model.encode(texts, normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False)
+def _encode(texts):
+    """Unit-length embeddings from the model service, one row per text."""
+    try:
+        response = requests.post(f"{settings.LLM_BASE_URL}/embeddings", headers=llm.headers(),
+                                 json={"model": settings.EMBEDDING_MODEL_ID, "input": texts},
+                                 timeout=settings.TUTOR_TIMEOUT_SECONDS)
+        response.raise_for_status()
+        vectors = np.array([item["embedding"] for item in sorted(response.json()["data"], key=lambda i: i["index"])])
+    except (requests.RequestException, ValueError, KeyError) as exc:
+        raise llm.LLMUnavailable(f"Embedding service failed: {exc}") from exc
+    return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
 
 
 def _get_index():
-    """Load the model and embed every chunk once per process (safe to call from many threads)."""
+    """Embed every chunk once per process (safe to call from many threads)."""
     if not _index:
         with _lock:
             if not _index:
-                model = _load_model()
                 chunks = load_chunks()
-                vectors = _encode(model, [f"{c.title}. {c.text}" for c in chunks])
-                _index.update(model=model, chunks=chunks, vectors=vectors)
+                _index.update(chunks=chunks, encode=_encode, vectors=_encode([f"{c.title}. {c.text}" for c in chunks]))
     return _index
 
 
 def search(query, k=TOP_K, min_score=MIN_SCORE):
     """Top-k chunks by cosine similarity to the query, dropping anything below min_score."""
     index = _get_index()
-    scores = index["vectors"] @ _encode(index["model"], [query])[0]
+    scores = index["vectors"] @ index["encode"]([query])[0]
     best = scores.argsort()[::-1][:k]
     return [Hit(index["chunks"][i], round(float(scores[i]), 3)) for i in best if scores[i] >= min_score]

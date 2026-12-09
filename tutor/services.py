@@ -72,7 +72,7 @@ def _suggested_actions(question, described):
 
 def _save_turn(user, session, question, plant, result, raw, context_text, messages):
     """Store both sides of the exchange and fill in the ids the UI needs for rating."""
-    prompt_tokens, completion_tokens = llm.usage(messages, raw)
+    prompt_tokens, completion_tokens = llm.usage()
     with transaction.atomic():
         if session is None:
             session = ChatSession.objects.create(user=user, title=question[:120],
@@ -118,7 +118,7 @@ def ask_tutor(question, plant_id="", user=None, rate_key=None, session=None, sou
 
     parsed = guardrails.parse_and_validate(raw, {h.chunk.id for h in hits})
     meta = {"plant": {"id": described["id"], "nickname": described["nickname"]} if described else None,
-            "latency_ms": latency_ms, "model": settings.LOCAL_MODEL_ID}
+            "latency_ms": latency_ms, "model": settings.LLM_MODEL_ID}
     if parsed.get("error"):
         timed_out = latency_ms >= settings.TUTOR_TIMEOUT_SECONDS * 1000
         return _error(question, TIMEOUT_MESSAGE if timed_out else parsed["message"],

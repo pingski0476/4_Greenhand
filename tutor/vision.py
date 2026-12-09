@@ -1,5 +1,5 @@
 """Photo diagnosis through the Claude API (PRD 6.4 B). This module is the only place that calls it, so the
-provider can be swapped here. Text chat stays on the local model (tutor/llm.py)."""
+provider can be swapped here. Text chat uses the LLM service (tutor/llm.py)."""
 import base64
 import json
 import logging

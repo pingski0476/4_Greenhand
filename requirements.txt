@@ -1,14 +1,5 @@
 # Greenhand dependencies. Needs Python 3.12+ (Django 6.1).
 # These are the versions the team tested together; install with:  pip install -r requirements.txt
+# The AI models are NOT installed here: they run in a separate service (see README.md, "AI tutor service").
 
-# --- Web app ---
 -r requirements-web.txt
-
-# --- AI Gardening Tutor (local, public Hugging Face models; weights download on first use) ---
-torch==2.14.1
-transformers==5.20.1
-accelerate==1.15.0
-sentence-transformers==6.2.0
-
-# --- Retrieval evaluation only (python manage.py evaluate_retrieval: TF-IDF baseline) ---
-scikit-learn==1.9.1
