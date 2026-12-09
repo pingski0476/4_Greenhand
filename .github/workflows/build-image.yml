@@ -1,0 +1,28 @@
+name: Build image and push to Azure Container Registry
+
+# ACR Tasks (az acr build) is not permitted on the team's student subscription, so GitHub builds the image.
+# Needs two repository secrets: ACR_USERNAME and ACR_PASSWORD (az acr credential show -n greenhand).
+on:
+  push:
+    branches: [newDev]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: greenhand.azurecr.io
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            greenhand.azurecr.io/greenhand:latest
+            greenhand.azurecr.io/greenhand:${{ github.sha }}
